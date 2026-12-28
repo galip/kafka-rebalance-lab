@@ -1,0 +1,6 @@
+# Everything this lab writes itself lives here: Postgres now, the producer
+# and the consumers later.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab

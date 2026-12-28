@@ -1,0 +1,96 @@
+# Shared sink for all consumers. A record processed twice, even by two
+# different consumers, ends up in the same database and can be counted.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-credentials
+  namespace: lab
+# Local lab only: the port is bound to 127.0.0.1 and the data is synthetic.
+stringData:
+  POSTGRES_DB: lab
+  POSTGRES_USER: lab
+  POSTGRES_PASSWORD: rebalance-lab
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: lab
+spec:
+  # Pods use postgres.lab.svc:5432. The host uses localhost:15432, mapped to
+  # this NodePort in k8s/kind/cluster.yaml.
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      nodePort: 30432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: lab
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      securityContext:
+        # The "postgres" user inside the Debian based image.
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:18.7
+          ports:
+            - name: postgres
+              containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          readinessProbe:
+            exec:
+              # -h 127.0.0.1 matters: while the schema is being loaded the
+              # server listens on its Unix socket only. Without -h the pod
+              # would look ready too early.
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              # No CPU limit, same reason as the brokers.
+              memory: 512Mi
+          volumeMounts:
+            # Since version 18 the image keeps its data in a versioned
+            # folder below this path, not in /var/lib/postgresql/data.
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: schema
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: schema
+          configMap:
+            name: postgres-schema
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
