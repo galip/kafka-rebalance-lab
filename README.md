@@ -42,6 +42,25 @@ The method is simple: **change one thing at a time.**
 
 Every scenario runs several times. Results are reported as median and worst case, never as a single run.
 
+## Running it
+
+You need Docker with 8 CPUs and 12 GB of memory, plus `kind`, `kubectl`, `helm` and `make`.
+
+```bash
+make up                  # build everything and run a smoke test
+make smoke               # check again at any time
+make down CONFIRM=yes    # delete the cluster and all results
+```
+
+| What | Where |
+|---|---|
+| Grafana | http://localhost:3000 (`admin` / `rebalance-lab`) |
+| Prometheus | http://localhost:9090 |
+| Kafka | `localhost:9092` |
+| Postgres | `localhost:15432`, database `lab` (`lab` / `rebalance-lab`) |
+
+All ports are bound to `127.0.0.1`. The passwords protect nothing but synthetic data.
+
 ## Scenarios
 
 **Kafka side**
@@ -69,7 +88,7 @@ Why not just measure "how long the rebalance takes"? Because a long rebalance th
 ## Roadmap
 
 - [ ] Concepts: how each rebalance strategy and Kubernetes rollouts work
-- [ ] Local Kubernetes cluster with Kafka (Strimzi) and monitoring (Prometheus + Grafana)
+- [x] Local Kubernetes cluster with Kafka (Strimzi) and monitoring (Prometheus + Grafana)
 - [ ] Producer with configurable load
 - [ ] Consumer with configurable rebalance and shutdown settings
 - [ ] Dashboards for the metrics above
