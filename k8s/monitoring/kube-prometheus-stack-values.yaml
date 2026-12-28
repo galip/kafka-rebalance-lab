@@ -1,0 +1,55 @@
+alertmanager:
+  enabled: false
+
+defaultRules:
+  create: false
+
+# Control-plane components listen on node-local addresses in kind and
+# cannot be scraped; leaving them on only produces permanently down targets.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+grafana:
+  adminPassword: rebalance-lab
+  service:
+    type: NodePort
+    nodePort: 30000
+  # Measured on Grafana 13.3.1 over 4h: min 447 / avg 475 / max 486 MiB.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 768Mi
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090
+  prometheusSpec:
+    scrapeInterval: 15s
+    retention: 7d
+    # Pick up PodMonitors/ServiceMonitors from every release (Strimzi, our apps),
+    # not only the ones labelled by this chart.
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: standard
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi

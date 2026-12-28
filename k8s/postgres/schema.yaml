@@ -1,0 +1,56 @@
+# Tables the experiments write to.
+#
+# The Postgres image runs this file only once, when the data directory is
+# empty. Changing it later has no effect on a running database: delete the
+# StatefulSet and its PVC, then apply again.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-schema
+  namespace: lab
+data:
+  01-schema.sql: |
+    -- One row per experiment, for example "cooperative-2".
+    CREATE TABLE experiment_runs (
+        run_id         text        PRIMARY KEY,
+        scenario       text        NOT NULL,
+        started_at     timestamptz NOT NULL DEFAULT now(),
+        finished_at    timestamptz,
+        -- What the producer says it sent. Compared with processed_events
+        -- to find lost records.
+        produced_count bigint
+    );
+
+    -- First time a record is processed. The primary key is what makes a
+    -- second time visible.
+    CREATE TABLE processed_events (
+        run_id       text        NOT NULL REFERENCES experiment_runs,
+        event_key    text        NOT NULL,
+        seq          bigint      NOT NULL,
+        partition_id integer     NOT NULL,
+        consumer_id  text        NOT NULL,
+        produced_at  timestamptz NOT NULL,
+        processed_at timestamptz NOT NULL,
+        PRIMARY KEY (run_id, event_key, seq)
+    );
+
+    -- Every further time the same record is processed. No primary key: a
+    -- record can be repeated more than once.
+    CREATE TABLE duplicate_events (
+        run_id       text        NOT NULL REFERENCES experiment_runs,
+        event_key    text        NOT NULL,
+        seq          bigint      NOT NULL,
+        partition_id integer     NOT NULL,
+        consumer_id  text        NOT NULL,
+        processed_at timestamptz NOT NULL
+    );
+
+    -- What each consumer was told by its rebalance listener.
+    CREATE TABLE rebalance_events (
+        run_id      text        NOT NULL REFERENCES experiment_runs,
+        consumer_id text        NOT NULL,
+        event_type  text        NOT NULL
+            CHECK (event_type IN ('ASSIGNED', 'REVOKED', 'LOST')),
+        partitions  integer[]   NOT NULL,
+        occurred_at timestamptz NOT NULL
+    );

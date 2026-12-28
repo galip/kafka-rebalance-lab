@@ -1,0 +1,17 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: lab.events
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: lab
+spec:
+  # Divides evenly by 20, 12, 10 and 6 consumers.
+  partitions: 120
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    # Short retention keeps the laptop disk small. Segments must also roll
+    # quickly: retention only deletes closed segments.
+    retention.ms: 600000
+    segment.ms: 120000
